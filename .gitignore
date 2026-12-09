@@ -1,0 +1,10 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+localstack_providers_override.tf
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
