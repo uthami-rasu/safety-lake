@@ -1,7 +1,7 @@
 # Safety Events Data Lake: architecture
 
-Version 3, 09/12/2026, after four review rounds. Diagram: [architecture.png](architecture.png) (source: `architecture.py`).
-Earlier versions: [v1](architecture-v1.png) (first draft), [v2](architecture-v2.png) (after review 1).
+Version 3.1, 09/12/2026, after five review rounds. Diagram: [architecture.png](architecture.png) (source: `architecture.py`).
+Earlier versions: [v1](architecture-v1.png) (first draft), [v2](architecture-v2.png) (after review 1), [v3](architecture-v3.png).
 
 ![architecture](architecture.png)
 
@@ -71,6 +71,32 @@ A rare duplicate SMS is acceptable; a lost weapon alert is not.
 | Glue Data Catalog | Table schemas (`raw`, `curated`, `reports`), **defined in Terraform**, no crawlers. Used by Glue, Athena and EMR |
 | Lake Formation | Governs **all** catalog access: Glue and EMR job roles as well as Athena users and the dashboard |
 
+### Storage layout (buckets)
+
+Object Lock works on a **whole bucket**, and Iceberg must be able to delete old files (`OPTIMIZE`, `VACUUM`).
+So the locked raw data and the Iceberg tables can never share a bucket.
+
+| Bucket | Holds | Protection |
+|---|---|---|
+| `safety-lake-raw-<env>` | `raw/` original gzip JSON from Firehose | **Object Lock** compliance 365 d, versioning, lifecycle (Glacier IR 90 d, delete 366 d), KMS |
+| `safety-lake-lake-<env>` | `curated/`, `reports/` (Iceberg), `quarantine/` | versioning off (Iceberg keeps its own snapshots), KMS |
+| `safety-lake-athena-<env>` | Athena query results | lifecycle: delete after 7 days, KMS |
+| `safety-lake-artifacts-<env>` | Glue scripts, Lambda packages | versioning, KMS |
+
+In real AWS bucket names are global: add the account ID (`safety-lake-raw-aws-<account-id>`).
+
+### IAM roles (one per component, least privilege)
+
+| Role | May do | Nothing else |
+|---|---|---|
+| `alert-lambda` | read the Kinesis stream; Get/Put on the `alert-dedupe` table; publish to `safety-alerts`; send to `alert-on-failure`; write its logs; use the KMS key | no S3, no other topics |
+| `firehose-delivery` | read the Kinesis stream; write to the raw bucket; use the KMS key | no read or delete on S3 |
+| `glue-etl` | read the raw bucket; read/write the lake bucket; read scripts; update the catalog tables (granted through Lake Formation) | no delete on raw (Object Lock blocks it anyway) |
+| `step-functions` | start / watch the Glue job; run Athena queries in the workgroup; publish to `ops-alerts` | no data access of its own |
+| `scheduler` | start the one state machine | nothing else |
+| `athena-reader` (dashboard) | query `reports` through Lake Formation; read Athena results | no raw, no curated |
+| `emr-backfill` (exercise) | read raw, write a copy table in the lake bucket | |
+
 ### Orchestration
 
 EventBridge Scheduler starts a Step Functions workflow every day at 01:00 (time zone set explicitly):
@@ -89,7 +115,7 @@ Any failure goes to the **`ops-alerts`** SNS topic and the on-call engineer, **n
 | Access | One IAM role per component, least privilege; Lake Formation grants on tables |
 | Encryption | KMS keys for S3, Kinesis, SNS, SQS |
 | Audit | CloudTrail, including S3 data events on `raw/` |
-| Secrets | Secrets Manager; no keys in code |
+| Secrets | Secrets Manager holds the **dashboard credentials** (Grafana admin password, Athena data-source access); no keys in code or in Terraform variables |
 | Infrastructure | Terraform for everything; **the same code** deploys to LocalStack and to AWS |
 
 ## 4. Decisions
@@ -108,6 +134,7 @@ Any failure goes to the **`ops-alerts`** SNS topic and the on-call engineer, **n
 | D10 | Publish SNS, then record the alert | Record first | At-least-once alerts: a duplicate is acceptable, a lost alert is not |
 | D11 | Separate `safety-alerts` and `ops-alerts` | One topic | Engineering failures must not page safety staff |
 | D12 | 200 cameras as design point | 1,000 | Realistic for one company; 1,000 used as a load test |
+| D13 | Raw data in its own Object Lock bucket; Iceberg tables in a separate lake bucket | One bucket with prefixes | Object Lock is bucket-wide and would stop Iceberg deleting old files |
 
 ## 5. Review history
 
@@ -116,7 +143,8 @@ Any failure goes to the **`ops-alerts`** SNS topic and the on-call engineer, **n
 | 1 (v1) | Glacier unreadable for backfill; no immutability; catalog drawn in the data path; date/site small files; failures paged the safety team; no Lambda DLQ / filter / dedupe; Firehose errors lost; no KMS / CloudTrail | v2 |
 | 2 (v2) | One bad record could block all alerts, and the DLQ holds pointers only; `raw/` was not raw (converted to Parquet); late events lost; no DynamoDB TTL; `UNLOAD` not a table; Lake Formation scope; old versions never deleted | v3 |
 | 3 (v3 draft) | Late-data window must be by arrival, MERGE on `event_id`; report re-runs double-counted; retention vs expiry boundary; `event_id` must exist | v3 |
-| 4 (v3) | Alert could be lost if recorded before publishing (D10). **No further design issues** | v3 (this document) |
+| 4 (v3) | Alert could be lost if recorded before publishing (D10) | v3 |
+| 5 (v3) | Raw and Iceberg data drawn in one bucket: Object Lock would block Iceberg compaction (D13). IAM roles and the Secrets Manager use were not specified | v3.1 (this document) |
 
 ## 6. Known limits (accepted for this project)
 
@@ -151,6 +179,15 @@ Order of magnitude only; check with the AWS Pricing Calculator before quoting.
 | QuickSight | per user, extra |
 
 ## 9. Build order
+
+### Built so far (Terraform in `infra/`, run with `tflocal apply` against LocalStack)
+
+| Resource | Name | Settings |
+|---|---|---|
+| KMS key + alias | `alias/safety-lake` | key rotation on, deletion window 7 days; shared by every data store |
+| Kinesis stream | `safety-lake-events` | provisioned, 1 shard (~1% used at 20 events/s), retention 168 h, KMS-encrypted |
+
+LocalStack persistence is off, so after a restart run `cd infra && tflocal apply` to rebuild.
 
 1. Requirements and this document (done)
 2. Terraform skeleton against LocalStack

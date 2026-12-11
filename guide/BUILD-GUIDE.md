@@ -10,11 +10,17 @@ Architecture: [../docs/architecture.md](../docs/architecture.md).
 **Each step is collapsible:** click a step title to open or close it (VS Code: open the Markdown preview,
 `Ctrl+Shift+V`). Keep only the step you are working on open.
 
+**Order: data first.** Do the steps in this order, so real data flows early and the trial's Glue / Athena time is
+used well: **0 → 1 → 2 → 3 → 5 → 6 → 7 → 4 → 8 → 9 → 10 → 11** (step 4, the real-time alerts, comes after the data lake).
+
 **Working rules**
 - One git commit per step (`step 3: event generator`).
 - After each step, write 3 lines in `guide/notes.md`: what you built, what surprised you, what broke.
 - Stuck? Ask for a **hint**, not the answer. Finished a step? Ask for a **review**.
 - Everything runs against LocalStack (`http://localhost:4566`); nothing touches real AWS until step 11.
+- **Every step from 2 on includes its security, not later:** each component gets its **own IAM role** with only the
+  permissions in the architecture's "IAM roles" table, and anything that stores data is **encrypted with the project
+  KMS key** (created in step 2). Tags come automatically from `default_tags`.
 - Your Ultimate trial has an end date. Check it in the LocalStack web app. If it is short, do steps 6 and 7 (Glue, Athena) early.
 
 <details>
@@ -148,15 +154,21 @@ and the commit exists. Then say **"review step 1"**.
 </details>
 
 <details>
-<summary><b>Step 2: Kinesis stream (30 min)</b></summary>
+<summary><b>Step 2: KMS key + Kinesis stream (30 min)</b></summary>
+
+**Detailed version with full, tested code: [step2.md](step2.md).**
 
 **Goal:** the front door for every event.
 
-Build: a Kinesis Data Stream with 1 shard and 168 h (7-day) retention, as Terraform. Output its name and ARN.
+Build, as Terraform:
+1. A **KMS key** for the whole project with alias `alias/safety-lake`, key rotation on. Every later step encrypts with it.
+2. A Kinesis Data Stream `safety-lake-events`: 1 shard, 168 h (7-day) retention, **encrypted with that KMS key**.
+3. Outputs: stream name and ARN, KMS key ARN.
 
-Learn: shards, partition key, retention, sequence numbers.
+Learn: shards, partition key, retention, sequence numbers; KMS keys, aliases, key rotation, server-side encryption.
 
-**Done when:** `awsl kinesis describe-stream-summary --stream-name <name>` shows `ACTIVE`, 1 shard, retention 168.
+**Done when:** `awsl kinesis describe-stream-summary --stream-name safety-lake-events` shows `ACTIVE`, 1 shard,
+retention 168 and `EncryptionType: KMS`; `awsl kms list-aliases` shows `alias/safety-lake`.
 
 </details>
 
@@ -194,14 +206,17 @@ Hints:
 Build (Terraform + Python):
 1. DynamoDB table `alert-dedupe`: key `camera_id`, **TTL** attribute `expires_at`.
 2. SNS topic `safety-alerts`. For testing, subscribe an **SQS queue** `safety-alerts-test` to it, so you can read the alerts.
-3. SQS queue `alert-on-failure`.
-4. Lambda `lambdas/alert/handler.py` with an **event source mapping** from Kinesis:
+3. SQS queue `alert-on-failure`. SNS topic and both queues **encrypted with the project KMS key**.
+4. IAM role `alert-lambda` with exactly the permissions in the architecture's IAM table (read the stream, Get/Put on
+   `alert-dedupe`, publish to `safety-alerts`, send to `alert-on-failure`, write logs, use the KMS key). Write the
+   policy with `aws_iam_policy_document`, naming each resource ARN: no `"*"` resources.
+5. Lambda `lambdas/alert/handler.py`, running as `alert-lambda`, with an **event source mapping** from Kinesis:
    - filter: only `type = weapon`
    - `maximum_retry_attempts = 2`, `bisect_batch_on_function_error = true`, `maximum_record_age_in_seconds = 300`
    - on-failure destination: `alert-on-failure`
-5. Handler logic: decode the record → check DynamoDB "alerted in the last 5 min?" → if not, **publish to SNS first, then** write the dedupe item.
+6. Handler logic: decode the record → check DynamoDB "alerted in the last 5 min?" → if not, **publish to SNS first, then** write the dedupe item.
 
-Learn: Lambda event source mappings, filter criteria, Kinesis record base64 encoding, DynamoDB conditional writes, TTL, SNS → SQS.
+Learn: IAM roles and policies (trust policy vs permissions), Lambda event source mappings, filter criteria, Kinesis record base64 encoding, DynamoDB conditional writes, TTL, SNS → SQS.
 
 Hints:
 - Kinesis gives Lambda the data base64-encoded. Filter patterns match on the decoded JSON under `data`.
@@ -214,6 +229,7 @@ Hints:
 - 3 weapon events from the same camera within 5 min → still **1** message.
 - 1,000 non-weapon events → **0** Lambda invocations (check the Lambda logs).
 - A deliberately broken event (invalid JSON) does **not** block a following good weapon event.
+- The role's policy has no `"*"` resource (`awsl iam get-role-policy …`).
 
 </details>
 
@@ -226,12 +242,19 @@ Build:
 1. **First, a 15-minute experiment:** a bucket with Object Lock (compliance mode, short retention like 1 day) and
    versioning. Try to delete an object. Then point a test Firehose at it. If Firehose cannot write to it on LocalStack,
    note it in `notes.md` and ask for review before continuing.
-2. The raw bucket: Object Lock 365 days, versioning, lifecycle (Glacier Instant Retrieval at 90 days,
+2. The four buckets from the architecture's **Storage layout**: `safety-lake-raw-local`, `safety-lake-lake-local`,
+   `safety-lake-athena-local`, `safety-lake-artifacts-local`, all encrypted with the project KMS key.
+   Raw **must** be its own bucket: Object Lock is bucket-wide and would block Iceberg later.
+3. The raw bucket: Object Lock 365 days, versioning, lifecycle (Glacier Instant Retrieval at 90 days,
    expire at 366 days, expire noncurrent versions), KMS encryption.
-3. Firehose: source = Kinesis stream, destination = S3 `raw/`, GZIP, prefix by arrival time
+4. IAM role `firehose-delivery` (read the stream, write the raw bucket, use the KMS key; no read or delete on S3).
+5. Firehose, running as `firehose-delivery`: source = Kinesis stream, destination = S3 `raw/`, GZIP, prefix by arrival time
    (`raw/year=…/month=…/day=…/hour=…/`), error prefix. Use a **short buffer (60 s)** locally so you don't wait.
 
-Learn: Firehose buffering, S3 prefixes with timestamp namespaces, Object Lock modes, lifecycle rules.
+6. CloudTrail trail with **S3 data events on the raw bucket** (the auditors' record of every access), logs to the
+   artifacts bucket. On LocalStack check early that it records anything; note the result.
+
+Learn: Firehose buffering, S3 prefixes with timestamp namespaces, Object Lock modes, lifecycle rules, CloudTrail data events.
 
 **Done when:**
 - Run the generator for 2 min → `.gz` files appear under `raw/year=…/` and contain your JSON lines.
@@ -246,9 +269,14 @@ Learn: Firehose buffering, S3 prefixes with timestamp namespaces, Object Lock mo
 **Goal:** query raw files with SQL.
 
 Build: Glue database `safety_lake`, table `raw_events` (JSON SerDe, columns as in step 3, partition projection on
-year/month/day/hour) **in Terraform**, and an Athena workgroup with a results bucket and a scan limit.
+year/month/day/hour) **in Terraform**, and an Athena workgroup `safety-lake` (results in the athena bucket, encrypted,
+per-query scan limit).
 
-Learn: Glue Data Catalog, SerDe, partition projection, Athena workgroups.
+Then **Lake Formation** (Terraform): register the raw and lake bucket locations, make your Terraform identity the
+data-lake admin, and grant `SELECT` on `raw_events` to the role you query with. On LocalStack Lake Formation is only
+partly emulated: first check whether a missing grant really blocks a query, and write the result in `notes.md`.
+
+Learn: Glue Data Catalog, SerDe, partition projection, Athena workgroups, Lake Formation grants vs IAM.
 
 **Done when:** in Athena (via `awsl athena start-query-execution` or a small Python script),
 `SELECT type, count(*) FROM raw_events GROUP BY type` returns numbers that match what the generator sent.
@@ -261,10 +289,12 @@ Learn: Glue Data Catalog, SerDe, partition projection, Athena workgroups.
 **Goal:** a clean, deduplicated, late-data-safe table.
 
 Build:
-- Iceberg table `curated_events` (Terraform or a one-time Athena `CREATE TABLE … TBLPROPERTIES ('table_type'='ICEBERG')`).
+- Iceberg table `curated_events` in the **lake** bucket, defined **in Terraform** (`aws_glue_catalog_table` with
+  `open_table_format_input` for Iceberg), never by hand: decision D6. Same for `daily_reports` in step 8.
 - `glue/etl_job.py` (PySpark): read the last 2 days of arrivals from `raw_events` → validate (required fields,
   known types, confidence 0–1) → bad rows to `quarantine/` → **MERGE on `event_id`** into `curated_events`.
-- Glue job in Terraform; upload the script to S3.
+- IAM role `glue-etl` (read raw, read/write lake, read scripts; catalog access through a Lake Formation grant).
+- Glue job in Terraform, running as `glue-etl`; upload the script to the artifacts bucket with `aws_s3_object`.
 
 Learn: Glue jobs, Spark DataFrames, Iceberg MERGE INTO, idempotency.
 
@@ -287,6 +317,8 @@ Build:
 - Step Functions state machine: Glue job (wait for completion) → Athena `OPTIMIZE` + `VACUUM` → report SQL, each with
   `Retry`, and a `Catch` that publishes to SNS `ops-alerts`.
 - EventBridge Scheduler: cron 01:00 daily, explicit time zone.
+- IAM roles `step-functions` (start and watch the Glue job, run Athena in the workgroup, publish to `ops-alerts`) and
+  `scheduler` (start only this state machine).
 
 Learn: Step Functions service integrations (`.sync`), Retry / Catch, Amazon States Language.
 
@@ -300,8 +332,12 @@ Learn: Step Functions service integrations (`.sync`), Retry / Catch, Amazon Stat
 <details>
 <summary><b>Step 9: monitoring + dashboard (half a day)</b></summary>
 
-Build: CloudWatch alarms to `ops-alerts` (Lambda IteratorAge, on-failure queue not empty, Glue job failed,
-data freshness), and Grafana in Docker with the Athena data source showing `daily_reports`.
+Build:
+- CloudWatch alarms to `ops-alerts`, all six from the architecture: Lambda IteratorAge > 30 s, on-failure queue not
+  empty, Firehose delivery errors, Glue job failed, rows in `quarantine/`, data freshness.
+- Grafana in Docker with the Athena data source showing `daily_reports`, querying as the read-only `athena-reader` role.
+- **Secrets Manager** secret `safety-lake/grafana` holding the Grafana admin password; Grafana reads it at start-up,
+  so no password sits in a file or in git.
 
 **Done when:** you can make each alarm fire on purpose, and the dashboard shows per-site violations.
 
@@ -319,6 +355,8 @@ data freshness), and Grafana in Docker with the Athena data source showing `dail
 <summary><b>Step 11: one real AWS deploy (half a day, a few dollars)</b></summary>
 
 - **First:** an AWS Budget with an email alarm at $10.
+- **Remote state:** an S3 bucket for Terraform state (versioned, encrypted) and a `backend "s3"` block with
+  `use_lockfile = true`. Real projects never keep state on a laptop.
 - Same Terraform, real provider (`terraform`, not `tflocal`). Use a short Object Lock retention (1 day) for this test, or
   you cannot delete the bucket for a year.
 - Run the generator for 30 min, check alerts and reports, then `terraform destroy`.

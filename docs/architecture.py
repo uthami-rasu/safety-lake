@@ -1,4 +1,4 @@
-"""Safety Events Data Lake: architecture diagram v3 (after two architecture reviews, 200 cameras).
+"""Safety Events Data Lake: architecture diagram v3.1 (after five review rounds, 200 cameras).
 
 Render:  cd docs && uv run --with diagrams --with pillow python architecture.py   ->  architecture.png
 Icons: AWS Architecture Icons shipped in the `diagrams` package. Layout is hand-placed on a grid.
@@ -106,7 +106,7 @@ Y_ORCH = 1446
 Y_X = 1730
 
 # ------------------------------------------------------------------ title + legend
-text(40, 22, "Safety Events Data Lake on AWS  ·  v3", 32, True)
+text(40, 22, "Safety Events Data Lake on AWS  ·  v3.1", 32, True)
 text(40, 70, "200 CCTV cameras (10 sites × 20)  ·  ~20 events/s  ·  ~0.9 GB/day  ·  weapon alert < 1 min  ·  "
              "daily reports  ·  raw kept 1 year, unchangeable", 17, color=SUB)
 for i, (color, pattern, name) in enumerate([(HOT, None, "real-time"), (COLD, None, "batch data"),
@@ -155,15 +155,15 @@ node(C[7], Y_META - 8, "aws/analytics/lake-formation.png", "Lake Formation\ngove
 
 # ------------------------------------------------------------------ batch path
 node(C[2], Y_COLD, "aws/analytics/kinesis-data-firehose.png", "Firehose\ngzip JSON, unchanged\narrival date / hour")
-node(C[3], Y_COLD, "aws/storage/simple-storage-service-s3.png", "S3  raw/\noriginal JSON\nObject Lock 1 yr")
+node(C[3], Y_COLD, "aws/storage/simple-storage-service-s3.png", "S3 raw bucket (own)\noriginal JSON\nObject Lock 1 yr")
 node(C[4], Y_COLD, "aws/analytics/glue.png", "Glue ETL (PySpark)\nlast 2 days of arrivals\nMERGE event_id · checks")
-node(C[5], Y_COLD, "aws/storage/simple-storage-service-s3.png", "S3  curated/\nIceberg table\nsite = column")
+node(C[5], Y_COLD, "aws/storage/simple-storage-service-s3.png", "S3 lake: curated/\nIceberg table\nsite = column")
 node(C[6], Y_COLD, "aws/analytics/athena.png", "Athena\nSQL · workgroup\nscan limit")
-node(C[7], Y_COLD, "aws/storage/simple-storage-service-s3.png", "S3  reports/\nIceberg table\nre-run safe")
+node(C[7], Y_COLD, "aws/storage/simple-storage-service-s3.png", "S3 lake: reports/\nIceberg table\nre-run safe")
 node(C[8], Y_COLD, "aws/analytics/quicksight.png", "Dashboard\nQuickSight (prod)\nGrafana (local)")
 node(C[9], Y_COLD, "onprem/client/users.png", "Managers")
 
-node(C[4], Y_SUB, "aws/storage/simple-storage-service-s3.png", "S3  quarantine/\nrows failing checks")
+node(C[4], Y_SUB, "aws/storage/simple-storage-service-s3.png", "S3 lake: quarantine/\nrows failing checks")
 node(C[3], Y_SUB, "aws/storage/s3-glacier.png", "Glacier Instant Retrieval\nafter 90 d, still readable\ndelete at 366 d, all versions")
 node(C[5], Y_SUB, "aws/analytics/emr.png", "EMR Serverless\nreads raw/ 1 year\nexercise only")
 
@@ -210,7 +210,7 @@ items = [("aws/management/cloudwatch.png", "CloudWatch\nalarms -> ops-alerts\nfr
          ("aws/security/identity-and-access-management-iam.png", "IAM\none role per component\nleast privilege"),
          ("aws/security/key-management-service.png", "KMS\nencrypt S3, Kinesis,\nSNS, SQS"),
          ("aws/management/cloudtrail.png", "CloudTrail\naudit log incl.\nS3 data events"),
-         ("aws/security/secrets-manager.png", "Secrets Manager\nno keys in code"),
+         ("aws/security/secrets-manager.png", "Secrets Manager\ndashboard credentials\nno keys in code"),
          ("onprem/iac/terraform.png", "Terraform\nall infra as code\nsame code: LocalStack + AWS")]
 for i, (icon, label) in enumerate(items):
     node(240 + i * 380, Y_X, icon, label)

@@ -3,7 +3,7 @@
 An AWS data-engineering project built on a local AWS emulator (LocalStack), to learn AWS the way it is done in industry.
 Started 09/12/2026.
 
-- Architecture (v3, reviewed 4 rounds, approved): `docs/architecture.md`, diagram `docs/architecture.png`
+- Architecture (v3.1, reviewed 5 rounds, approved): `docs/architecture.md`, diagram `docs/architecture.png`
   (render with `cd docs && uv run --with diagrams --with pillow python architecture.py`)
 - Learning guide for the user only: `guide/BUILD-GUIDE.md` (steps 0 to 11, each a collapsible `<details>` block:
   keep that format when adding or editing steps) and `guide/notes.md` (the user writes these)
@@ -56,10 +56,14 @@ Two folders with different jobs. Claude maintains both; the user writes the code
 - Batch: Firehose (gzip JSON unchanged, arrival-time folders) → S3 raw/ (Object Lock 365 d, Glacier IR at 90 d,
   delete at 366 d) → Glue ETL (last 2 days of arrivals, MERGE on event_id, quarantine/) → Iceberg curated/ →
   Athena → Iceberg reports/ (rewrite affected days) → dashboard.
+- Buckets: raw (own bucket, Object Lock) / lake (curated, reports, quarantine: Iceberg) / athena results / artifacts.
+  One IAM role per component (table in architecture.md); everything encrypted with KMS `alias/safety-lake`.
 - Catalog tables defined in Terraform (no crawlers). Step Functions daily 01:00; failures to SNS ops-alerts, never safety-alerts.
 
 ## Status
 
-- Architecture v3 approved (09/12/2026).
-- Step 0 (project setup): in progress. `docs/`, `guide/` and this file exist; the user still does folders, `.gitignore`,
-  `git init`, `tflocal`, venv, first commit.
+- Architecture v3.1 approved (09/12/2026). Order of steps: data first (0 1 2 3 5 6 7 4 8 9 10 11).
+- Step 0 done, step 1 done (sandbox bucket), step 2 done 11/12 (KMS `alias/safety-lake`, stream `safety-lake-events`;
+  built resources listed in `docs/architecture.md` §9). The step 2 notes were written by Claude at the user's request;
+  the break-it exercises A/B/C were not run by the user.
+- Next: step 3 (event generator).
