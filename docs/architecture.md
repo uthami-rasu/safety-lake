@@ -189,6 +189,15 @@ Order of magnitude only; check with the AWS Pricing Calculator before quoting.
 
 LocalStack persistence is off, so after a restart run `cd infra && tflocal apply` to rebuild.
 
+**Event generator** (`generator/generate.py`): simulates 200 cameras (~20 events/s, partition key `camera_id`), batches
+with `put_records` and resends only failed records. Options include `--weapon-rate`, `--late-percent`, `--dry-run`.
+
+```bash
+source .venv/bin/activate && source generator/localstack.env
+pytest -q generator
+python generator/generate.py --duration 60    # sent=1200 failed=0
+```
+
 1. Requirements and this document (done)
 2. Terraform skeleton against LocalStack
 3. Event generator (`--cameras 200`, unique `event_id`) and Kinesis

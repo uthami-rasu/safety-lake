@@ -175,6 +175,8 @@ retention 168 and `EncryptionType: KMS`; `awsl kms list-aliases` shows `alias/sa
 <details>
 <summary><b>Step 3: event generator (2–3 h)</b></summary>
 
+**Detailed version with full, tested code: [step3.md](step3.md).**
+
 **Goal:** a Python program that behaves like 200 cameras.
 
 Build `generator/generate.py` with options `--cameras 200`, `--interval 10` (seconds per camera),

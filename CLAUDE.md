@@ -66,4 +66,6 @@ Two folders with different jobs. Claude maintains both; the user writes the code
 - Step 0 done, step 1 done (sandbox bucket), step 2 done 11/12 (KMS `alias/safety-lake`, stream `safety-lake-events`;
   built resources listed in `docs/architecture.md` §9). The step 2 notes were written by Claude at the user's request;
   the break-it exercises A/B/C were not run by the user.
-- Next: step 3 (event generator).
+- Step 3 code done 12/12 (`generator/`, 7 tests pass, 1,200 events read back). Step 3 notes not written and the commit
+  not made when it was reviewed.
+- Next: step 5 (Firehose to raw S3; start with the Object Lock experiment). Step 4 comes after step 7.
