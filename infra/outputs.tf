@@ -29,3 +29,12 @@ output "events_stream_arn" {
   description = "ARN of the Kinesis events stream."
   value       = aws_kinesis_stream.events.arn
 }
+output "raw_bucket_name" {
+  description = "Locked bucket that holds the original events."
+  value       = aws_s3_bucket.data["raw"].bucket
+}
+
+output "firehose_name" {
+  description = "Name of the Firehose that copies the stream to the raw bucket."
+  value       = aws_kinesis_firehose_delivery_stream.raw.name
+}

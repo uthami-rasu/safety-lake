@@ -41,7 +41,7 @@ def make_event(n, now, weapon_rate=0.001, late_percent=0.0, rng=random):
     }
 def to_record(event):
     return {
-        "Data": json.dumps(event).encode("utf-8"),
+        "Data": (json.dumps(event) + "\n").encode("utf-8"),
         "PartitionKey": event["camera_id"],
     }
 

@@ -238,6 +238,8 @@ Hints:
 <details>
 <summary><b>Step 5: raw storage with Firehose (half a day)</b></summary>
 
+**Detailed version with full, tested code: [step5.md](step5.md).**
+
 **Goal:** every event saved unchanged and unchangeable.
 
 Build:
@@ -250,8 +252,9 @@ Build:
 3. The raw bucket: Object Lock 365 days, versioning, lifecycle (Glacier Instant Retrieval at 90 days,
    expire at 366 days, expire noncurrent versions), KMS encryption.
 4. IAM role `firehose-delivery` (read the stream, write the raw bucket, use the KMS key; no read or delete on S3).
-5. Firehose, running as `firehose-delivery`: source = Kinesis stream, destination = S3 `raw/`, GZIP, prefix by arrival time
-   (`raw/year=…/month=…/day=…/hour=…/`), error prefix. Use a **short buffer (60 s)** locally so you don't wait.
+5. Firehose, running as `firehose-delivery`: source = Kinesis stream, destination = S3, GZIP, prefix `raw/` (Firehose adds the
+   UTC arrival time: `raw/2026/12/12/08/`), error prefix. Use a **short buffer (60 s)** locally, 900 s on AWS.
+   LocalStack ignores gzip, the buffer and `!{timestamp:…}` in prefixes, so don't use `year=…/` folders.
 
 6. CloudTrail trail with **S3 data events on the raw bucket** (the auditors' record of every access), logs to the
    artifacts bucket. On LocalStack check early that it records anything; note the result.
@@ -259,8 +262,8 @@ Build:
 Learn: Firehose buffering, S3 prefixes with timestamp namespaces, Object Lock modes, lifecycle rules, CloudTrail data events.
 
 **Done when:**
-- Run the generator for 2 min → `.gz` files appear under `raw/year=…/` and contain your JSON lines.
-- `awsl s3api delete-object` on a raw file **fails**.
+- Run the generator for 2 min → files appear under `raw/<year>/<month>/<day>/<hour>/` and contain your JSON lines.
+- `awsl s3api delete-object` on a raw file **with its `--version-id`** fails (without it, S3 only adds a delete marker).
 - `tflocal plan` shows no changes after apply (your Terraform matches reality).
 
 </details>
@@ -271,7 +274,7 @@ Learn: Firehose buffering, S3 prefixes with timestamp namespaces, Object Lock mo
 **Goal:** query raw files with SQL.
 
 Build: Glue database `safety_lake`, table `raw_events` (JSON SerDe, columns as in step 3, partition projection on
-year/month/day/hour) **in Terraform**, and an Athena workgroup `safety-lake` (results in the athena bucket, encrypted,
+year/month/day/hour, with a `storage.location.template` because the folders are `2026/12/12/08`, not `year=2026/…`) **in Terraform**, and an Athena workgroup `safety-lake` (results in the athena bucket, encrypted,
 per-query scan limit).
 
 Then **Lake Formation** (Terraform): register the raw and lake bucket locations, make your Terraform identity the

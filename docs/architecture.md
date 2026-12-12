@@ -158,7 +158,7 @@ Any failure goes to the **`ops-alerts`** SNS topic and the on-call engineer, **n
 
 | Item | Why |
 |---|---|
-| Firehose delivering into an **Object Lock** bucket | Object Lock requires checksums on upload; confirm Firehose works with it, in LocalStack and in one small AWS test |
+| Firehose delivering into an **Object Lock** bucket | Object Lock requires checksums on upload; LocalStack: works (tested 12/12/2026). **Still open:** one small AWS test (GOVERNANCE mode); the AWS docs do not confirm it |
 | Iceberg `MERGE`, `OPTIMIZE`, `VACUUM` in Athena / Glue on LocalStack | Partly emulated |
 | Lake Formation permissions on LocalStack | Partly emulated |
 | Lambda event-source filter and failure settings on LocalStack | Behaviour must match AWS |

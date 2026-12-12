@@ -4,6 +4,12 @@
 **Time:** about 2 hours. **Tested:** this exact code works against your LocalStack (11/12/2026):
 200 cameras × 60 s → `sent=1200 failed=0`, 1,200 records read back, 7 tests pass.
 
+## Where you are on the map
+
+You build the **200 cameras**: a Python program that sends events into the Kinesis stream from step 2.
+
+![Architecture diagram with red boxes round the 200 cameras](images/step3.png)
+
 In the Razz hotel story, this program is **all the waiters**: each camera is a waiter writing an order slip (event)
 every 10 seconds and pinning it on the rail (stream) chosen by its table number (partition key = `camera_id`).
 
@@ -27,6 +33,8 @@ source .venv/bin/activate                 # boto3 + pytest live here
 python -c "import boto3; print(boto3.__version__)"   # 1.x
 ```
 
+> **In one sentence:** Start LocalStack, check that the stream exists, and switch on the project's Python.
+
 If `tflocal plan` says `connection refused` on `localhost:4566`: LocalStack is down. Start it first.
 
 ---
@@ -40,6 +48,8 @@ export AWS_ACCESS_KEY_ID=test
 export AWS_SECRET_ACCESS_KEY=test
 export AWS_DEFAULT_REGION=us-east-1
 ```
+
+> **In one sentence:** Tell Python to talk to LocalStack on your laptop, not to real AWS.
 
 Why:
 - **No endpoint in the code.** boto3 (1.28+) reads `AWS_ENDPOINT_URL` by itself. On real AWS you simply don't set it,
@@ -74,6 +84,8 @@ NORMAL_TYPES = ["ppe_violation", "person_count"]
 MAX_BATCH = 500  # put_records limit per call
 ```
 
+> **In one sentence:** Load the tools we need, and give names to the fixed numbers (20 cameras per site, 500 events per call).
+
 - The first line is the **docstring**; `argparse` shows it in `--help`.
 - Standard library first, then third-party (`boto3`), separated by a blank line (PEP 8).
 - Constants in CAPITALS: numbers with a meaning get a name, never appear as a bare `20` or `500` in the code.
@@ -89,6 +101,8 @@ def camera_id(n):
 def site_for(n):
     return f"site-{(n - 1) // CAMERAS_PER_SITE + 1:02d}"
 ```
+
+> **In one sentence:** Turn a camera number into its name (`CAM-021`) and its site (`site-02`).
 
 - `{n:03d}`: pad with zeros to 3 digits → `CAM-001`, `CAM-042`, `CAM-200`. Zero-padding makes text sort correctly
   (`CAM-010` after `CAM-009`; without padding `CAM-10` would sort before `CAM-9`).
@@ -117,6 +131,8 @@ def make_event(n, now, weapon_rate=0.001, late_percent=0.0, rng=random):
         "ts": ts.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
     }
 ```
+
+> **In one sentence:** Invent one camera event: pick a type, sometimes make it late, and give it a unique ID.
 
 - `now` is **passed in**, not read inside. All events of one tick share one time, and tests can pass a fixed time.
 - `rng=random`: by default the normal `random` module; a test can pass `random.Random(42)` to get the same "random"
@@ -156,6 +172,8 @@ def send(client, stream, records, max_attempts=5):
         lost += len(pending)
     return lost
 ```
+
+> **In one sentence:** Turn events into bytes, send them in groups of up to 500, and send again only the ones that failed.
 
 `to_record`:
 - Kinesis stores **bytes**: dict → JSON text (`json.dumps`) → bytes (`.encode`). The Lambda in Step 4 does the reverse.
@@ -217,6 +235,8 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+> **In one sentence:** Every second, let about 20 cameras send one event each, and print the totals at the end.
 
 - **`cameras_due`: spread the load.** One tick = 1 second. At tick 0, cameras 10, 20, 30, … send; at tick 1, cameras
   1, 11, 21, …; and so on. Each camera sends once every 10 s, and every second ~20 cameras send. If all 200 sent at
@@ -306,6 +326,8 @@ def test_only_failed_records_are_resent():
     assert fake.calls[1] == [records[0]]
 ```
 
+> **In one sentence:** Check the event shape, the camera numbering and the resending, without needing AWS.
+
 - **No LocalStack needed:** every test runs on pure functions. Tests that need a server are slow and break when the
   server is down; keep those few.
 - **Edge cases, not random cases:** camera 20 and 21 are the boundary of the `(n - 1) // 20` formula. Off-by-one
@@ -344,6 +366,8 @@ awsl kinesis get-records --shard-iterator "$IT" --limit 1 \
   --query 'Records[0].Data' --output text | base64 -d; echo
 ```
 
+> **In one sentence:** Read the oldest event in the stream and show it as normal text.
+
 You see one event, e.g.
 `{"event_id": "dbc7…", "camera_id": "CAM-010", "site": "site-01", "type": "person_count", "confidence": 0.81, "ts": "2026-12-11T08:52:52.271Z"}`
 
@@ -364,6 +388,8 @@ done
 echo "total=$TOTAL"
 ```
 
+> **In one sentence:** Keep reading, page after page, until nothing is left, and count the events.
+
 `total=1200` if this was your only run since LocalStack started (more if you ran it twice, or sent the Step 2 test
 record: Kinesis keeps everything for 7 days and **reading does not delete**).
 
@@ -373,6 +399,8 @@ Only the weapons (jq can decode base64 itself):
 awsl kinesis get-records --shard-iterator "$IT0" --limit 10000 --output json \
   | jq -r '.Records[].Data | @base64d | fromjson | select(.type == "weapon") | "\(.camera_id) \(.ts)"'
 ```
+
+> **In one sentence:** Show only the weapon events, with their camera and time.
 
 (Set `IT0` with the same `get-shard-iterator` command first: the loop above moved `IT` forward to the end of the
 stream. An iterator can be reused, but it expires after 5 minutes.)
@@ -439,6 +467,8 @@ git status          # generator/ is new; no __pycache__ (it is in .gitignore)
 git add generator/
 git commit -m "step 3: camera event generator with batching, retries and tests"
 ```
+
+> **In one sentence:** Check what is new, then save the generator in git.
 
 ---
 

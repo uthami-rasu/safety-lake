@@ -3,6 +3,12 @@
 **Goal:** learn the Terraform loop (write → init → plan → apply → destroy) by creating one S3 bucket in LocalStack.
 **Time:** about 1 hour. **Tested:** this exact code works against your LocalStack (provider `hashicorp/aws` 6.75.0, 09/12/2026).
 
+## Where you are on the map
+
+You start with **Terraform**, the tool that builds everything else. The practice bucket you make here isn't on the map, because it's only for learning.
+
+![Architecture diagram with red boxes round Terraform](images/step1.png)
+
 **Type the code yourself** rather than copy-pasting: typing it is how the syntax sticks. Read the "why" under each file.
 
 ---
@@ -14,6 +20,8 @@
 bash guide/prereqs.sh     # every line must say OK
 mkdir -p infra
 ```
+
+> **In one sentence:** Check that all the tools are ready, then make a folder for the Terraform files.
 
 ---
 
@@ -46,6 +54,8 @@ terraform {
 }
 ```
 
+> **In one sentence:** Use a recent Terraform, and download the official AWS plugin, any version 6.
+
 Why:
 - `required_version` stops someone with an old Terraform from running this and getting strange errors.
 - `source = "hashicorp/aws"` is the official AWS provider (the plugin that knows every AWS API).
@@ -66,6 +76,8 @@ provider "aws" {
   }
 }
 ```
+
+> **In one sentence:** Work in one AWS region, and put the same three name tags on everything we create.
 
 Why:
 - `region` comes from a variable, so the same code can deploy anywhere.
@@ -96,6 +108,8 @@ variable "aws_region" {
 }
 ```
 
+> **In one sentence:** Three settings (project name, environment, region) that we can change in one place instead of everywhere.
+
 Why:
 - A variable is an input. `var.project_name` reads it anywhere in the folder.
 - `type` makes Terraform reject wrong input (for example a number where text is expected).
@@ -109,6 +123,8 @@ resource "aws_s3_bucket" "sandbox" {
   bucket = "${var.project_name}-sandbox-${var.environment}"
 }
 ```
+
+> **In one sentence:** Make one S3 bucket called `safety-lake-sandbox-local`.
 
 Why:
 - `resource "<TYPE>" "<NAME>"`: the type `aws_s3_bucket` is the kind of AWS thing; the name `sandbox` is
@@ -130,6 +146,8 @@ output "sandbox_bucket_arn" {
   value       = aws_s3_bucket.sandbox.arn
 }
 ```
+
+> **In one sentence:** After creating the bucket, print its name and its unique AWS ID (ARN).
 
 Why:
 - References follow `<type>.<name>.<attribute>`. `.arn` is something **AWS** creates; you only learn it after apply.
@@ -156,6 +174,8 @@ __pycache__/
 .pytest_cache/
 ```
 
+> **In one sentence:** A list of files git must ignore: downloads, secrets and temporary files.
+
 Why:
 - `.terraform/` is the downloaded provider (hundreds of MB), recreated by `init`.
 - `*.tfstate` holds **everything Terraform knows**, including secrets in real projects. Teams store it remotely
@@ -170,6 +190,8 @@ Why:
 ```bash
 cd infra     # from the project root
 ```
+
+> **In one sentence:** Go into the folder where the Terraform files are.
 
 | # | Command | You should see |
 |---|---|---|
@@ -245,6 +267,8 @@ git status          # must NOT show terraform.tfstate, .terraform/ or localstack
 git add .gitignore infra/*.tf infra/.terraform.lock.hcl
 git commit -m "step 1: first terraform bucket"
 ```
+
+> **In one sentence:** Check that no secret files are included, then save your work in git.
 
 ---
 

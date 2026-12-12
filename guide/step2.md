@@ -3,6 +3,12 @@
 **Goal:** the project's encryption key and the stream every camera event goes into.
 **Time:** about 30–45 minutes. **Tested:** this exact code works against your LocalStack (10/12/2026).
 
+## Where you are on the map
+
+You build the **Kinesis stream** that every event goes through, and the **KMS key** that encrypts the data.
+
+![Architecture diagram with red boxes round Kinesis Streams and KMS](images/step2.png)
+
 You **add** to the Step 1 code: 2 new files, and you extend 2 existing ones. The sandbox bucket from Step 1 stays.
 
 ```
@@ -26,6 +32,8 @@ cd infra
 tflocal plan
 ```
 
+> **In one sentence:** Check that the tools and LocalStack are ready, then see whether Terraform wants to change anything.
+
 If LocalStack was restarted since Step 1, the plan says `1 to add` (your sandbox bucket is gone: persistence is off).
 Run `tflocal apply` first so you start from a clean state. That is break-it experiment C from Step 1 happening for real.
 
@@ -46,6 +54,8 @@ variable "kinesis_retention_hours" {
   default     = 168
 }
 ```
+
+> **In one sentence:** Two settings: how many lanes the stream has (1), and how many days it remembers events (7).
 
 Why:
 - `type = number` this time: Terraform rejects `"one"` or `"1"` in quotes.
@@ -70,6 +80,8 @@ resource "aws_kms_alias" "main" {
   target_key_id = aws_kms_key.main.key_id
 }
 ```
+
+> **In one sentence:** Make one encryption key for the whole project, and give it an easy name: `alias/safety-lake`.
 
 Why:
 - **One customer-managed key for the whole project.** Every later step (SNS, SQS, the 4 buckets) encrypts with it.
@@ -101,6 +113,8 @@ resource "aws_kinesis_stream" "events" {
   kms_key_id      = aws_kms_key.main.arn
 }
 ```
+
+> **In one sentence:** Make the stream that every camera event goes into: 1 lane, 7 days of memory, locked with our key.
 
 Why:
 - The stream is named `safety-lake-events`.
@@ -137,7 +151,9 @@ output "events_stream_arn" {
 }
 ```
 
-Why: Step 3's generator reads the stream name from `tflocal output -raw events_stream_name` instead of hard-coding it.
+> **In one sentence:** Print the names and IDs of the key and the stream, so we can use them later.
+
+Why: other tools can read these values, for example `tflocal output -raw events_stream_name`, instead of you copying them by hand.
 
 ---
 
@@ -182,6 +198,8 @@ awsl kinesis put-record --stream-name safety-lake-events --partition-key CAM-001
   --data '{"event_id":"test-1","camera_id":"CAM-001","type":"person_count"}'
 ```
 
+> **In one sentence:** Put one test event into the stream by hand.
+
 You see a `ShardId`, a long `SequenceNumber` and `"EncryptionType": "KMS"`.
 
 Read it back:
@@ -192,6 +210,8 @@ IT=$(awsl kinesis get-shard-iterator --stream-name safety-lake-events \
   --query ShardIterator --output text)
 awsl kinesis get-records --shard-iterator "$IT" --query 'Records[0].Data' --output text | base64 -d; echo
 ```
+
+> **In one sentence:** Put a bookmark at the oldest event, read from there, and decode it back to normal text.
 
 You see your JSON again: `{"event_id":"test-1","camera_id":"CAM-001","type":"person_count"}`.
 
@@ -248,6 +268,8 @@ git status          # only infra/*.tf files changed; no state files
 git add infra/variables.tf infra/kms.tf infra/kinesis.tf infra/outputs.tf
 git commit -m "step 2: project KMS key and encrypted Kinesis events stream"
 ```
+
+> **In one sentence:** Look at what changed, then save the step 2 files in git.
 
 ---
 

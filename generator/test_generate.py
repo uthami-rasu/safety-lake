@@ -65,3 +65,8 @@ def test_only_failed_records_are_resent():
     assert send(fake, "s", records) == 0
     assert len(fake.calls) == 2
     assert fake.calls[1] == [records[0]]
+
+
+
+def test_record_ends_with_newline():
+    assert to_record(make_event(1, NOW))["Data"].endswith(b"\n")
