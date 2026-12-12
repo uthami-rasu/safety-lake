@@ -6,7 +6,7 @@ provider "aws" {
     tags = {
       project     = var.project_name
       environment = var.environment
-      manged_by   = "terraform"
+      managed_by  = "terraform"
     }
   }
 }

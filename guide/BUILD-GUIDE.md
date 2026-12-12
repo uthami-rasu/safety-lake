@@ -338,6 +338,8 @@ Learn: Step Functions service integrations (`.sync`), Retry / Catch, Amazon Stat
 <summary><b>Step 9: monitoring + dashboard (half a day)</b></summary>
 
 Build:
+- An alert to `ops-alerts` when the KMS key is disabled or scheduled for deletion (EventBridge rule on CloudTrail events):
+  without the key, the locked raw files can't be read (step 5 review).
 - CloudWatch alarms to `ops-alerts`, all six from the architecture: Lambda IteratorAge > 30 s, on-failure queue not
   empty, Firehose delivery errors, Glue job failed, rows in `quarantine/`, data freshness.
 - Grafana in Docker with the Athena data source showing `daily_reports`, querying as the read-only `athena-reader` role.

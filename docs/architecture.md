@@ -152,6 +152,8 @@ Any failure goes to the **`ops-alerts`** SNS topic and the on-call engineer, **n
 |---|---|
 | Single AWS region, no disaster recovery | Learning / portfolio scope; production would add cross-region replication of `raw/` |
 | Cameras simulated, IAM credentials on the generator | Production would use AWS IoT Core with an X.509 certificate per camera |
+| An admin could schedule deletion of the KMS key, which would make the locked raw files unreadable | 7-day waiting period to cancel; alarm planned in step 9. Production: deny key deletion with an SCP |
+| CloudTrail logs are in the same account and not locked | Learning scope; production would send them to a locked bucket in a separate log account |
 | No dashboard authentication design | QuickSight users / SSO are outside this scope |
 
 ## 7. To verify early (LocalStack and AWS)
@@ -186,6 +188,11 @@ Order of magnitude only; check with the AWS Pricing Calculator before quoting.
 |---|---|---|
 | KMS key + alias | `alias/safety-lake` | key rotation on, deletion window 7 days; shared by every data store |
 | Kinesis stream | `safety-lake-events` | provisioned, 1 shard (~1% used at 20 events/s), retention 168 h, KMS-encrypted |
+| S3 raw bucket | `safety-lake-raw-local` | Object Lock COMPLIANCE 365 d, versioning, Glacier IR at 90 d, expiry at 366 d (old versions 1 day later) |
+| S3 other buckets | `safety-lake-lake-local`, `-athena-local`, `-artifacts-local` | empty until later steps, except the CloudTrail logs in artifacts; Athena results deleted after 7 d |
+| All four buckets | | KMS-encrypted with the project key, all public access blocked |
+| Firehose + IAM role | `safety-lake-raw`, `safety-lake-firehose-delivery` | stream to `raw/YYYY/MM/DD/HH/` (UTC arrival time), failures to `errors/`; buffer 60 s locally, use 900 s on AWS |
+| CloudTrail | `safety-lake-audit` | management events + S3 data events on the raw bucket; KMS-encrypted, log file validation |
 
 LocalStack persistence is off, so after a restart run `cd infra && tflocal apply` to rebuild.
 

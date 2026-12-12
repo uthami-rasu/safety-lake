@@ -71,4 +71,6 @@ Two folders with different jobs. Claude maintains both; the user writes the code
   built resources listed in `docs/architecture.md` §9). The step 2 notes were written by Claude at the user's request;
   the break-it exercises A/B/C were not run by the user.
 - Step 3 code done 12/12 (`generator/`, 7 tests pass, 1,200 events read back). Committed (`1671123`).
-- Next: step 5 (Firehose to raw S3): `guide/step5.md` written and tested 12/12, the user is typing it. Step 4 comes after step 7.
+- Step 5 done and reviewed 12/12 (buckets, Firehose, CloudTrail; 2,400 events sent and found in S3). Open from the review:
+  no lifecycle on the artifacts bucket (CloudTrail logs grow forever).
+- Next: step 6 (catalog + first SQL). Step 4 comes after step 7.
