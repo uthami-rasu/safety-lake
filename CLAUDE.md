@@ -14,7 +14,11 @@ Started 09/12/2026.
 
 - **The user types all the code.** By default give hints, not code. When the user asks for a detailed step,
   write `guide/stepN.md` with full code **tested against LocalStack first**, explained line by line, plus
-  commands with expected output and break-it exercises (model: `guide/step1.md`). Link it from that step in BUILD-GUIDE.
+  commands with expected output and break-it exercises (model: `guide/step1.md`). After every code or command block
+  add `> **In one sentence:** …` in plain words (no jargon, not for folder trees or expected output).
+  Start it with a "Where you are on the map" picture: add the step to `STEPS` in `guide/mark_steps.py` and run it
+  (`uv run --with pillow python guide/mark_steps.py`, also after `architecture.png` changes) → `guide/images/stepN.png`.
+  Link it from that step in BUILD-GUIDE.
   When stuck they ask for a **hint**: point at the concept, the doc to read or the bug location, not the answer.
   When a step is done they ask for a **review**: review like a senior AWS architect (what is right, what is risky,
   what an interviewer would ask), check the step's "done when" list, then let them fix it.
@@ -66,6 +70,5 @@ Two folders with different jobs. Claude maintains both; the user writes the code
 - Step 0 done, step 1 done (sandbox bucket), step 2 done 11/12 (KMS `alias/safety-lake`, stream `safety-lake-events`;
   built resources listed in `docs/architecture.md` §9). The step 2 notes were written by Claude at the user's request;
   the break-it exercises A/B/C were not run by the user.
-- Step 3 code done 12/12 (`generator/`, 7 tests pass, 1,200 events read back). Step 3 notes not written and the commit
-  not made when it was reviewed.
-- Next: step 5 (Firehose to raw S3; start with the Object Lock experiment). Step 4 comes after step 7.
+- Step 3 code done 12/12 (`generator/`, 7 tests pass, 1,200 events read back). Committed (`1671123`).
+- Next: step 5 (Firehose to raw S3): `guide/step5.md` written and tested 12/12, the user is typing it. Step 4 comes after step 7.
